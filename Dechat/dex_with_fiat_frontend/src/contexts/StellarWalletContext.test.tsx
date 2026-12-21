@@ -2,7 +2,10 @@ import React from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Networks } from '@stellar/stellar-sdk';
-import { StellarWalletProvider, useStellarWallet } from './StellarWalletContext';
+import {
+  StellarWalletProvider,
+  useStellarWallet,
+} from './StellarWalletContext';
 
 const freighter = vi.hoisted(() => ({
   isConnected: vi.fn(),
@@ -45,7 +48,9 @@ describe('StellarWalletContext', () => {
   it('defaults to a disconnected state when Freighter is not installed', async () => {
     const { result } = renderHook(() => useStellarWallet(), { wrapper });
 
-    await waitFor(() => expect(result.current.isFreighterInstalled).toBe(false));
+    await waitFor(() =>
+      expect(result.current.isFreighterInstalled).toBe(false),
+    );
 
     expect(result.current.connection.isConnected).toBe(false);
     expect(result.current.accounts).toEqual([]);
@@ -186,6 +191,37 @@ describe('StellarWalletContext', () => {
       await expect(result.current.signTx('UNSIGNED_XDR')).rejects.toThrow(
         'User rejected',
       );
+    });
+
+    it('refuses to sign if the connected Freighter account changed', async () => {
+      const { result } = renderHook(() => useStellarWallet(), { wrapper });
+
+      await act(async () => {
+        await result.current.connect();
+      });
+      freighter.getAddress.mockResolvedValue({ address: SECOND_ADDRESS });
+
+      await expect(result.current.signTx('UNSIGNED_XDR')).rejects.toThrow(
+        'Freighter account changed',
+      );
+      expect(freighter.signTransaction).not.toHaveBeenCalled();
+    });
+
+    it('refuses to sign if Freighter switched networks after connection', async () => {
+      const { result } = renderHook(() => useStellarWallet(), { wrapper });
+
+      await act(async () => {
+        await result.current.connect();
+      });
+      freighter.getNetwork.mockResolvedValue({
+        network: 'PUBLIC',
+        networkPassphrase: Networks.PUBLIC,
+      });
+
+      await expect(result.current.signTx('UNSIGNED_XDR')).rejects.toThrow(
+        'Freighter network changed',
+      );
+      expect(freighter.signTransaction).not.toHaveBeenCalled();
     });
   });
 

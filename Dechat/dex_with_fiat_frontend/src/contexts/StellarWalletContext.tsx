@@ -246,6 +246,30 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
 
   const signTx = useCallback(
     async (xdr: string): Promise<string> => {
+      const [addressResult, networkResult] = await Promise.all([
+        getAddress(),
+        getNetwork(),
+      ]);
+      if (addressResult.error) throw new Error(String(addressResult.error));
+      if (networkResult.error) throw new Error(String(networkResult.error));
+      if (
+        !connection.isConnected ||
+        addressResult.address !== connection.address
+      ) {
+        throw new Error(
+          'Freighter account changed. Reconnect the intended account before signing.',
+        );
+      }
+      if (
+        networkResult.networkPassphrase !== connection.networkPassphrase ||
+        (networkResult.network &&
+          networkResult.network.toUpperCase() !==
+            connection.network.toUpperCase())
+      ) {
+        throw new Error(
+          'Freighter network changed. Reconnect on the selected network before signing.',
+        );
+      }
       const result = await signTransaction(xdr, {
         networkPassphrase: connection.networkPassphrase,
         address: connection.address,
@@ -253,7 +277,12 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
       if (result.error) throw new Error(String(result.error));
       return result.signedTxXdr;
     },
-    [connection.address, connection.networkPassphrase],
+    [
+      connection.address,
+      connection.isConnected,
+      connection.network,
+      connection.networkPassphrase,
+    ],
   );
 
   const selectAccount = useCallback(
